@@ -1,14 +1,15 @@
 static void
-act_appmap_dialog (const char *dlg_title)
+act_appmap_navigate (int target_page, const char *target_title)
 {
-  GtkWidget *dlg = gtk_message_dialog_new (
-      GTK_WINDOW (gtk_widget_get_toplevel (GTK_WIDGET (notebook))),
-      GTK_DIALOG_MODAL, GTK_MESSAGE_INFO, GTK_BUTTONS_OK,
-      "%s", dlg_title);
-  gtk_window_set_title (GTK_WINDOW (dlg), dlg_title);
-  gtk_dialog_run (GTK_DIALOG (dlg));
-  gtk_widget_destroy (dlg);
-  say ("dialog: %s", dlg_title);
+  GtkWidget *nb = GTK_WIDGET (notebook);
+  GtkWidget *win = gtk_widget_get_toplevel (GTK_WIDGET (nb));
+  gint n = gtk_notebook_get_n_pages (GTK_NOTEBOOK (nb));
+  if (target_page < 0 || target_page >= n)
+    return;
+  if (target_title)
+    gtk_window_set_title (GTK_WINDOW (win), target_title);
+  gtk_notebook_set_current_page (GTK_NOTEBOOK (nb), target_page);
+  say ("navigate: screen %d (%s)", target_page, target_title ? target_title : "");
 }
 
 /* Called from the dispatcher before the generic say() fallback. */
@@ -46,7 +47,8 @@ stb_try_dialog_trigger (const char *id)
       g_free (ni);
       if (hit)
         {
-          act_appmap_dialog (stb_dialog_triggers[i].dlg);
+          act_appmap_navigate (stb_dialog_triggers[i].to,
+                               stb_dialog_triggers[i].title);
           return TRUE;
         }
     }

@@ -357,7 +357,7 @@ def main(argv=None):
     if not cur[2]:
         log(f"[see-win] no actionable elements in '{cur[1]}'")
 
-    known_sigs = set()
+    known_sig_titles = set()
     revisit_count = 0
 
     # Simple BFS: click untried actionable element, register new screen on change.
@@ -365,6 +365,7 @@ def main(argv=None):
     screens.append({"id": 0, "focus": title, "sig": sig,
                     "elements": elements, "screenshot": shot})
     cur_sig, cur_img_elems = sig, elements
+    known_sig_titles.add((sig, title))
 
     i = 0
     # Keep a stack of (sig, elements, wrappers) so we can return to a screen
@@ -406,7 +407,7 @@ def main(argv=None):
         time.sleep(1.0)
         after = capture_screen(win, no_shot=args.no_shot)
         if after[0] != cur_sig:
-            if after[0] in known_sigs:
+            if (after[0], after[1]) in known_sig_titles:
                 # Revisited a known screen (e.g. the same Open dialog reached
                 # through different paths, or slider moves re-signing it).
                 # Don't append a duplicate; count consecutive revisits and
@@ -426,7 +427,7 @@ def main(argv=None):
                     i = 0
                     continue
             else:
-                known_sigs.add(after[0])
+                known_sig_titles.add((after[0], after[1]))
                 log(f"  -> new screen {after[0]} ({after[1][:40]!r})")
                 screens.append({"id": len(screens), "focus": after[1],
                                 "sig": after[0], "elements": after[2],

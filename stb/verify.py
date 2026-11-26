@@ -129,8 +129,8 @@ def observed_behaviors(clone_uimap, log_text):
         if not lab:
             continue
         nxt = ""
-        for cand in lines[idx + 1:idx + 4]:
-            if cand.strip():
+        for cand in lines[idx + 1:idx + 8]:
+            if "-> new screen " in cand:
                 nxt = cand
                 break
         if "-> new screen " in nxt:

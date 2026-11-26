@@ -281,7 +281,7 @@ def gtk_dialog_triggers(appmap):
         if key in seen:
             continue
         seen.add(key)
-        out.append((trig, dlg))
+        out.append((trig, dlg, tgt))
     return out
 
 
@@ -290,18 +290,18 @@ _DIALOG_C_TEMPLATE = read_c_dialog_suffix()
 
 def c_dialog_table(triggers):
     lines = ["", "/* ---- generated appmap dialog triggers ---- */", ""]
-    lines.append("struct stb_dlg_trig { const char *label; const char *dlg; };")
+    lines.append("struct stb_dlg_trig { const char *label; const char *title; int to; };")
     lines.append("static const struct stb_dlg_trig stb_dialog_triggers[] = {")
     if not triggers:
         # Empty table still needs a definition (the dispatcher always calls
         # stb_try_dialog_trigger); a single NULL sentinel is portable C and
         # the matcher skips it.
-        lines.append('    { NULL, NULL },')
+        lines.append('    { NULL, NULL, -1 },')
     else:
-        for lab, dlg in triggers:
+        for lab, title, to in triggers:
             e1 = lab.replace("\\", "\\\\").replace('"', '\\"')
-            e2 = dlg.replace("\\", "\\\\").replace('"', '\\"')
-            lines.append('    { "%s", "%s" },' % (e1, e2))
+            e2 = title.replace("\\", "\\\\").replace('"', '\\"')
+            lines.append('    { "%s", "%s", %d },' % (e1, e2, to))
     lines.append("};")
     return "\n".join(lines) + "\n" + _DIALOG_C_TEMPLATE
 

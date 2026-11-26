@@ -82,7 +82,7 @@ class ATSPIWalker:
                 return matches[0]
         return apps[0] if apps else None
 
-    def elements(self, app, max_depth=8):
+    def elements(self, app, max_depth=12):
         """Yield dicts: role, name, coords, actions, text, states."""
         out = []
 
@@ -95,12 +95,17 @@ class ATSPIWalker:
                 return
             entry = None
             pos = None
+            wpos = None
             try:
                 comp = node.queryComponent()
                 e = comp.getExtents(pyatspi.DESKTOP_COORDS)
                 vals = (e.x, e.y, e.width, e.height)
                 if all(v is not None and -1 <= v <= 100000 for v in vals):
                     pos = vals
+                w2 = comp.getExtents(pyatspi.WINDOW_COORDS)
+                wvals = (w2.x, w2.y, w2.width, w2.height)
+                if all(v is not None and -1 <= v <= 100000 for v in wvals):
+                    wpos = wvals
             except Exception:
                 pos = None
             acts = []
@@ -125,8 +130,10 @@ class ATSPIWalker:
                     "role": role,
                     "name": (node.name or "").strip(),
                     "pos": pos,
+                    "wpos": wpos,
                     "actions": acts,
                     "text": txt,
+                    "_node": node,
                     "states": states,
                 }
                 out.append(entry)
@@ -189,9 +196,28 @@ class NativeTraverser:
     # --- interaction ----------------------------------------------------
     def activate_window(self, title_hint):
         out = sh(["xdotool", "search", "--name", title_hint])
+        best = None
         for wid in out.split():
-            sh(["xdotool", "windowactivate", "--sync", wid])
-            return wid
+            # Skip dummy/ghost windows (some Xfce apps register a tiny
+            # 10x10 proxy window with the same name — activating it steals
+            # focus from the real window and clicks land elsewhere).
+            geo = sh(["xdotool", "getwindowgeometry", "--shell", wid],
+                     timeout=8)
+            dims = {}
+            for line in geo.splitlines():
+                if "=" in line:
+                    k2, v2 = line.split("=", 1)
+                    try:
+                        dims[k2] = int(v2)
+                    except ValueError:
+                        pass
+            if dims.get("WIDTH", 0) >= 100 and dims.get("HEIGHT", 0) >= 100:
+                best = wid
+                break
+        if best:
+            sh(["xdotool", "windowactivate", "--sync", best])
+            self._wid = best
+            return best
         return None
 
     def focus_app(self):
@@ -213,19 +239,93 @@ class NativeTraverser:
             wid = self.activate_window(name)
             if wid:
                 return wid
-        # Last resort: match by WM_CLASS (app hint, lower-cased).
+        # Last resort: match by WM_CLASS (app hint, lower-cased) — same
+        # dummy-window filter as activate_window.
         out = sh(["xdotool", "search", "--class", self.hint])
         for wid in out.split():
-            sh(["xdotool", "windowactivate", "--sync", wid])
-            return wid
+            geo = sh(["xdotool", "getwindowgeometry", "--shell", wid],
+                     timeout=8)
+            dims = {}
+            for line in geo.splitlines():
+                if "=" in line:
+                    k2, v2 = line.split("=", 1)
+                    try:
+                        dims[k2] = int(v2)
+                    except ValueError:
+                        pass
+            if dims.get("WIDTH", 0) >= 100 and dims.get("HEIGHT", 0) >= 100:
+                sh(["xdotool", "windowactivate", "--sync", wid])
+                self._wid = wid
+                return wid
         return None
 
-    def click_center(self, pos):
+    def click_center(self, pos, wpos=None, el=None):
+        """Click the center of a widget.
+
+        Prefers WINDOW_COORDS + xdotool --window: on xfwm4 the WM frame makes
+        DESKTOP_COORDS disagree with xdotool root coords (AT-SPI reported a
+        tab at y=162 while xdotool placed the window top at y=179 — the raw
+        click hit the title bar, and clamping hit another widget). Window-
+        relative coordinates sidestep the frame entirely. Elements outside
+        the physical viewport (tall stacked clone pages) fall back to the
+        AT-SPI doAction activation path via the walker node.
+        """
+        wid = getattr(self, "_wid", None)
+        scr_h = 0
+        try:
+            out = sh(["xdotool", "getdisplaygeometry"], timeout=8)
+            scr_h = int(out.split()[1])
+        except Exception:
+            pass
+        if wpos and wid:
+            x, y, w, h = wpos
+            cx, cy = x + w // 2, y + h // 2
+            if 0 <= cy <= scr_h:
+                sh(["xdotool", "windowactivate", "--sync", str(wid)])
+                sh(["xdotool", "mousemove", "--window", str(wid), "--sync",
+                    str(cx), str(cy)])
+                sh(["xdotool", "click", "1"])
+                self.log(f"[click] win-rel ({cx},{cy}) wid {wid}")
+                return True
+            self.log(f"[click] ({cx},{cy}) outside viewport — trying "
+                     "AT-SPI doAction")
+        node = (el or {}).get("_node")
+        if node is not None:
+            try:
+                act = node.queryAction()
+                n = act.get_nActions()
+                if n > 0:
+                    act.doAction(0)
+                    nm = (el or {}).get("name", "")
+                    self.log(f"[click] atspi doAction on "
+                             f"{(el or {}).get('role')} '{nm[:30]}'")
+                    return True
+            except Exception:
+                pass
         if not pos:
             return False
         x, y, w, h = pos
         cx, cy = x + w // 2, y + h // 2
+        # Guard: only clamp clicks that land entirely outside the active
+        # window (stale extents after a move). A generous band would mis-fire
+        # on legitimate top-of-page widgets because xdotool --shell Y includes
+        # the WM frame.
+        geo = sh(["xdotool", "getactivewindow", "getwindowgeometry",
+                  "--shell"], timeout=8)
+        wx, wy = None, None
+        for line in geo.splitlines():
+            if line.startswith("X="):
+                wx = int(line.split("=")[1] or 0)
+            elif line.startswith("Y="):
+                wy = int(line.split("=")[1] or 0)
+        if wx is not None and wy is not None:
+            if cy < wy:
+                cy = wy + 40
+            if cx < wx:
+                cx = wx + 10
         sh(["xdotool", "mousemove", "--sync", str(cx), str(cy)])
+        aw = sh(["xdotool", "getactivewindow", "getwindowname"], timeout=8)
+        self.events.append(f"[click] ({cx},{cy}) on {aw.strip()[:40]!r}")
         sh(["xdotool", "click", "1"])
         return True
 
@@ -289,10 +389,27 @@ class NativeTraverser:
             return None
         title = self._frame_title(app)
         elements = self.walker.elements(app)
+        # Transient empty capture: right after a tab switch GTK re-realizes the
+        # page and AT-SPI can briefly expose an application node with no
+        # frame/widgets. Registering that as a screen poisons the traversal
+        # (a 0-element screen has no todo → looks exhausted). Retry briefly.
+        for _attempt in range(3):
+            if elements:
+                break
+            time.sleep(1.0)
+            app = self.walker.find_app()
+            if app is None:
+                return None
+            title = self._frame_title(app)
+            elements = self.walker.elements(app)
         sig, title = self._sig(title, elements)
         # active frame name may start with '*'; normalize
-        if register and sig not in self.seen_sigs:
-            self.seen_sigs.add(sig)
+        # Dedup keyed by (sig, title): a dialog can share the structural sig
+        # of another screen (same widget layout) but its title is different,
+        # so it must register as its own screen. Revisiting the same screen
+        # (same sig AND title) is correctly ignored.
+        if (register and (sig, title) not in self.seen_sigs and elements):
+            self.seen_sigs.add((sig, title))
             shot = self.screenshot(
                 os.path.join(self.out_dir, f"nat_{len(self.screens)}.png"))
             self.screens.append({
@@ -354,7 +471,7 @@ class NativeTraverser:
             if not top or menu_cursor >= len(top):
                 break
             _mkey, menu_el = top[menu_cursor % len(top)]
-            self.click_center(menu_el["pos"])
+            self.click_center(menu_el["pos"], menu_el.get("wpos"), menu_el)
             taps += 1
             self.total_taps = taps
             time.sleep(0.9)
@@ -386,7 +503,7 @@ class NativeTraverser:
             self.log(f"[tap {taps+1}/{self.max_actions}] menu item "
                      f"'{e2['name'][:40]}' @ {e2['pos'][:2]}")
             before = self.capture_screen(register=False)
-            self.click_center(e2["pos"])
+            self.click_center(e2["pos"], e2.get("wpos"), e2)
             taps += 1
             self.total_taps = taps
             done_items.add(k2)
@@ -424,17 +541,21 @@ class NativeTraverser:
             if cur is None:
                 self.log("[see-native] app not visible — done")
                 break
-            sig, _title, elements = cur
+            sig, title, elements = cur
             todo = [(k, e) for k, e in self.interactables(elements)
                     if (sig, k) not in self.tried
                     and e["role"] != "menu item"
+                    and not (e["role"] == "page tab" and "selected" in e["states"])
                     and not (self._spawns_blank_window(e)
                              and k in blank_seen)
                     and not self._destroys_app(e)]
             if not todo:
-                if relaunches < 4:
+                if relaunches < 8:
                     relaunches += 1
-                    escape()
+                    # NOTE: do NOT escape here — the '[...]' title suffix is
+                    # not proof of a dialog (xfce4-keyboard-settings main
+                    # window is 'xxx [Keyboard]') and Esc closes that app.
+                    time.sleep(2.0)
                     continue
                 self.log(f"[see-native] screen {sig} exhausted")
                 break
@@ -444,12 +565,12 @@ class NativeTraverser:
                      f"'{el['name'][:40]}' @ {el['pos'][:2]}")
             before = self.capture_screen(register=False)
             self.focus_app()
-            self.click_center(el["pos"])
+            self.click_center(el["pos"], el.get("wpos"), el)
             taps += 1
             self.total_taps = taps
             # Page-tab switches swap whole notebook pages — GTK needs a
             # beat to expose the new page's widgets over AT-SPI.
-            settle = 2.5 if el["role"] == "page tab" else 1.2
+            settle = 8.0 if el["role"] == "page tab" else 1.2
             time.sleep(settle)
             after = self.capture_screen(register=True)
             # Modal dialogs (choosers etc.) render late — if the window title
@@ -472,7 +593,15 @@ class NativeTraverser:
                 if at > bt and self._spawns_blank_window(el):
                     blank_seen.add(key)
                     spawns += 1
-                escape()
+                # A page-tab switch is a destination, not a transient popup:
+                # escaping it would undo the switch and starve the traversal.
+                # A just-opened dialog must be traversed, not closed before
+                # its buttons were ever tapped.
+                opened_here = bool(after and [
+                    e for e in after[2]
+                    if e["role"] in ("dialog", "alert", "file chooser")])
+                if not opened_here and el["role"] != "page tab":
+                    escape()
                 continue
             # Dialog opened but window title unchanged (e.g. Preferences):
             # force-register it as a new screen so its widgets
@@ -497,9 +626,23 @@ class NativeTraverser:
                     })
                     self.log(f"  -> registered dialog screen "
                              f"{sig2} ({title2[:40]!r})")
-                escape()
+                # Let the dialog screen be traversed next iteration (its
+                # buttons are tappable); escaping here would close it before
+                # any button was ever tapped.
                 continue
-            escape()
+            # Only escape when a dialog actually opened on top of the main
+            # frame. Single-dialog apps (xfce4-keyboard-settings IS one big
+            # dialog window) EXIT on Escape — blanket escaping here killed
+            # the traversal after tap 1. Tab switches / plain buttons don't
+            # open anything, so there is nothing to close.
+            # Note: the '[...]' title suffix is NOT proof of a dialog —
+            # xfce4-keyboard-settings always titles 'xxx [Keyboard]' for its
+            # main window. Require an actual dialog/alert element instead.
+            opened_dialog = bool(after and [
+                e for e in after[2]
+                if e["role"] in ("dialog", "alert", "file chooser")])
+            if opened_dialog:
+                escape()
             # Modal chooser dialogs (Open/Save) expose their Cancel button
             # without usable extents (pos INT_MIN). Escape is the canonical
             # cancel gesture for those dialogs — exercise it explicitly so
@@ -568,12 +711,24 @@ def main(argv=None):
         "screen_count": len(t.screens),
         "taps_performed": taps,
         "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "screens": t.screens,
+        "screens": _strip_nodes(t.screens),
     }
     with open(args.out, "w") as f:
         json.dump(uimap, f, indent=1)
     print(f"uimap: {args.out}")
     return 0
+
+
+def _strip_nodes(screens):
+    """Drop AT-SPI node objects before JSON serialization."""
+    clean = []
+    for s in screens:
+        elms = []
+        for e in s.get("elements", []):
+            c = {k: v for k, v in e.items() if k != "_node"}
+            elms.append(c)
+        clean.append({k: v for k, v in s.items() if k != "_node"} | {"elements": elms})
+    return clean
 
 
 if __name__ == "__main__":
