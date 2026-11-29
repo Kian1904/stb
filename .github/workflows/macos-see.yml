@@ -1,0 +1,45 @@
+name: macOS See
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'  # daily 02:00 UTC
+
+jobs:
+  macos-see:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install STB + pyobjc
+        run: |
+          pip install -e .
+          pip install pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz
+
+      - name: Reset Accessibility TCC (best effort)
+        run: |
+          tccutil reset All com.apple.Terminal 2>/dev/null || true
+          tccutil reset All org.python.python 2>/dev/null || true
+
+      - name: Run STB See on macOS (TextEdit)
+        run: |
+          stb-see-native-mac --app TextEdit --max-actions 25 --out /tmp/mac_textedit_uimap.json --traversal-log /tmp/mac_textedit_traversal.log || true
+
+      - name: Show uimap summary
+        run: python3 scripts/mac_see_summary.py || true
+
+      - name: Upload uimap artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-see-uimap
+          path: |
+            /tmp/mac_textedit_uimap.json
+            /tmp/mac_textedit_traversal.log
