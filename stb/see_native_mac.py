@@ -36,7 +36,7 @@ import time
 
 try:
     import Quartz
-    from Quartz import (
+    from Quartz.Accessibility import (
         AXUIElementCreateSystemWide, AXUIElementCopyAttributeValue,
         AXUIElementCopyActionNames, AXUIElementPerformAction,
         AXUIElementCopyElementChildren, kAXFocusedWindowAttribute,
