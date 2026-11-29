@@ -38,11 +38,15 @@ try:
     import Quartz
     _PYOBJC_OK = False
     _IMPORT_ERROR = None
+    _import_tried = []
     # Try multiple import paths — pyobjc version differences:
-    #  - Quartz.Accessibility (older pyobjc)
-    #  - Quartz._accessibility (newer pyobjc)
-    #  - direct Quartz attributes
-    for mod_path in ("Quartz.Accessibility", "Quartz._accessibility"):
+    candidates = [
+        ("Quartz", "Quartz"),
+        ("Quartz.Accessibility", "Quartz.Accessibility"),
+        ("Quartz._accessibility", "Quartz._accessibility"),
+        ("Quartz.Accessibility._accessibility", "Quartz.Accessibility._accessibility"),
+    ]
+    for mod_path, label in candidates:
         try:
             mod = __import__(mod_path, fromlist=["*"])
             AXUIElementCreateSystemWide = getattr(mod, "AXUIElementCreateSystemWide")
@@ -60,10 +64,14 @@ try:
             kAXPressAction = getattr(mod, "kAXPressAction")
             kAXRaiseAction = getattr(mod, "kAXRaiseAction")
             _PYOBJC_OK = True
+            print(f"[see-mac] pyobjc import OK via {label}")
             break
         except Exception as exc:
             _IMPORT_ERROR = exc
+            _import_tried.append(f"{label}: {exc}")
             continue
+    if not _PYOBJC_OK:
+        print(f"[see-mac] tried import paths: {' | '.join(_import_tried)}")
 except Exception as exc:  # pyobjc not installed on this Linux VM
     _PYOBJC_OK = False
     _IMPORT_ERROR = exc
