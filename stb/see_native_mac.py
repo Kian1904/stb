@@ -36,15 +36,34 @@ import time
 
 try:
     import Quartz
-    from Quartz.Accessibility import (
-        AXUIElementCreateSystemWide, AXUIElementCopyAttributeValue,
-        AXUIElementCopyActionNames, AXUIElementPerformAction,
-        AXUIElementCopyElementChildren, kAXFocusedWindowAttribute,
-        kAXTitleAttribute, kAXRoleAttribute, kAXValueAttribute,
-        kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
-        kAXPressAction, kAXRaiseAction,
-    )
-    _PYOBJC_OK = True
+    _PYOBJC_OK = False
+    _IMPORT_ERROR = None
+    # Try multiple import paths — pyobjc version differences:
+    #  - Quartz.Accessibility (older pyobjc)
+    #  - Quartz._accessibility (newer pyobjc)
+    #  - direct Quartz attributes
+    for mod_path in ("Quartz.Accessibility", "Quartz._accessibility"):
+        try:
+            mod = __import__(mod_path, fromlist=["*"])
+            AXUIElementCreateSystemWide = getattr(mod, "AXUIElementCreateSystemWide")
+            AXUIElementCopyAttributeValue = getattr(mod, "AXUIElementCopyAttributeValue")
+            AXUIElementCopyActionNames = getattr(mod, "AXUIElementCopyActionNames")
+            AXUIElementPerformAction = getattr(mod, "AXUIElementPerformAction")
+            AXUIElementCopyElementChildren = getattr(mod, "AXUIElementCopyElementChildren")
+            kAXFocusedWindowAttribute = getattr(mod, "kAXFocusedWindowAttribute")
+            kAXTitleAttribute = getattr(mod, "kAXTitleAttribute")
+            kAXRoleAttribute = getattr(mod, "kAXRoleAttribute")
+            kAXValueAttribute = getattr(mod, "kAXValueAttribute")
+            kAXPositionAttribute = getattr(mod, "kAXPositionAttribute")
+            kAXSizeAttribute = getattr(mod, "kAXSizeAttribute")
+            kAXChildrenAttribute = getattr(mod, "kAXChildrenAttribute")
+            kAXPressAction = getattr(mod, "kAXPressAction")
+            kAXRaiseAction = getattr(mod, "kAXRaiseAction")
+            _PYOBJC_OK = True
+            break
+        except Exception as exc:
+            _IMPORT_ERROR = exc
+            continue
 except Exception as exc:  # pyobjc not installed on this Linux VM
     _PYOBJC_OK = False
     _IMPORT_ERROR = exc
