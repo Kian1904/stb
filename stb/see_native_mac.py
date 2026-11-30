@@ -36,19 +36,25 @@ import time
 
 try:
     import Quartz
+    import importlib
     _PYOBJC_OK = False
     _IMPORT_ERROR = None
     _import_tried = []
-    # Try multiple import paths — pyobjc version differences:
+
+    # Collect all names from Quartz that look like AX functions/constants
+    _quartz_names = [n for n in dir(Quartz)
+                     if n.startswith(("AX", "kAX")) or "ccessib" in n.lower()]
+
     candidates = [
-        ("Quartz", "Quartz"),
-        ("Quartz.Accessibility", "Quartz.Accessibility"),
-        ("Quartz._accessibility", "Quartz._accessibility"),
-        ("Quartz.Accessibility._accessibility", "Quartz.Accessibility._accessibility"),
+        ("Quartz", Quartz),
+        ("Quartz.Accessibility", None),
+        ("Quartz._accessibility", None),
+        ("Quartz.Accessibility._accessibility", None),
     ]
-    for mod_path, label in candidates:
+    for mod_path, mod in candidates:
         try:
-            mod = __import__(mod_path, fromlist=["*"])
+            if mod is None:
+                mod = importlib.import_module(mod_path)
             AXUIElementCreateSystemWide = getattr(mod, "AXUIElementCreateSystemWide")
             AXUIElementCopyAttributeValue = getattr(mod, "AXUIElementCopyAttributeValue")
             AXUIElementCopyActionNames = getattr(mod, "AXUIElementCopyActionNames")
@@ -64,14 +70,15 @@ try:
             kAXPressAction = getattr(mod, "kAXPressAction")
             kAXRaiseAction = getattr(mod, "kAXRaiseAction")
             _PYOBJC_OK = True
-            print(f"[see-mac] pyobjc import OK via {label}")
+            print(f"[see-mac] pyobjc import OK via {mod_path}")
             break
         except Exception as exc:
             _IMPORT_ERROR = exc
-            _import_tried.append(f"{label}: {exc}")
+            _import_tried.append(f"{mod_path}: {exc}")
             continue
     if not _PYOBJC_OK:
         print(f"[see-mac] tried import paths: {' | '.join(_import_tried)}")
+        print(f"[see-mac] Quartz AX-ish names: {', '.join(_quartz_names[:40])}")
 except Exception as exc:  # pyobjc not installed on this Linux VM
     _PYOBJC_OK = False
     _IMPORT_ERROR = exc
