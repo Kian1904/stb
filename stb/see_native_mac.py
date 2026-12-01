@@ -47,6 +47,7 @@ try:
 
     candidates = [
         ("Quartz", Quartz),
+        ("Accessibility", None),
         ("Quartz.Accessibility", None),
         ("Quartz._accessibility", None),
         ("Quartz.Accessibility._accessibility", None),
