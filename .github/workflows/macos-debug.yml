@@ -1,0 +1,50 @@
+name: macOS pyobjc debug
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pyobjc
+        run: |
+          pip install pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz
+          pip show pyobjc-core pyobjc-framework-Quartz | grep -E "Name|Version"
+
+      - name: Probe Quartz for AX symbols
+        run: |
+          python3 - <<'EOF'
+          import Quartz
+          print("Quartz file:", Quartz.__file__)
+          names = dir(Quartz)
+          ax = [n for n in names if n.startswith("AXUIElement") or n.startswith("kAX")]
+          print("AXUIElement* count:", len(ax))
+          print("sample:", sorted(ax)[:30])
+          # search submodules
+          import pkgutil, importlib
+          for m in pkgutil.iter_modules(Quartz.__path__ if hasattr(Quartz, "__path__") else []):
+              print("submodule:", m.name)
+          # try the canonical location used by pyobjc-framework-ApplicationServices
+          try:
+              import ApplicationServices
+              print("ApplicationServices OK:", hasattr(ApplicationServices, "AXUIElementCreateSystemWide"))
+          except Exception as e:
+              print("ApplicationServices FAIL:", e)
+          try:
+              import HIServices
+              print("HIServices OK:", hasattr(HIServices, "AXUIElementCreateSystemWide"))
+          except Exception as e:
+              print("HIServices FAIL:", e)
+          try:
+              from ApplicationServices import AXUIElementCreateSystemWide, kAXPressAction
+              print("from ApplicationServices import OK")
+          except Exception as e:
+              print("from ApplicationServices import FAIL:", e)
+          EOF
