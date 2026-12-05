@@ -174,6 +174,20 @@ def main():
         shot_bytes = screencap(png_path)
 
         if sig not in screens:
+            # foreign-package screens (Chrome Custom Tab landing in
+            # webview_shell, etc.) pollute the uimap — record them in the
+            # log but do NOT register them as explorable screens.
+            # Launcher/system handled later by their own guards.
+            focus_pkg = focus.split("/")[0] if "/" in focus else focus
+            if focus_pkg and not focus.startswith("PopupWindow") \
+                    and focus_pkg != args.package \
+                    and not focus_pkg.startswith(("com.android.launcher",
+                                                  "com.android.systemui")):
+                print(f"  foreign package screen ({focus_pkg}) — not registered")
+                adb("shell", "input", "keyevent", "4")
+                back_presses += 1
+                time.sleep(2)
+                continue
             screens[sig] = {
                 "id": len(screens),
                 "focus": focus,
@@ -195,6 +209,18 @@ def main():
         # guard: launcher → relaunch; system picker/dialog spawned by our tap
         # → back out of it instead of exploring the system app
         if "com.android.launcher" in focus:
+            # dumpsys can flap right after a relaunch — confirm the drift
+            # with a second look before declaring it
+            time.sleep(2)
+            _, refocus_out = adb("shell", "dumpsys", "window", timeout=15)
+            refocus = "?"
+            for line in refocus_out.splitlines():
+                if "mCurrentFocus" in line:
+                    refocus = line.split("=", 1)[1].strip()
+                    break
+            if "com.android.launcher" not in refocus and refocus != "?":
+                print("  focus recovered after flap — continuing")
+                continue
             consecutive_relaunches += 1
             # the element tapped right before this drift killed the app —
             # blacklist its coordinate globally (sig is unstable across
