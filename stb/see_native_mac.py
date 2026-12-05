@@ -270,11 +270,36 @@ def capture_screen(app_elem, no_shot=False):
 
 
 def find_app(hint):
-    """Find the running app matching hint (substring, case-insensitive)."""
+    """Find the running app matching hint (substring, case-insensitive).
+
+    Strategy:
+    1. NSWorkspace running applications (robust, no TCC needed for list)
+    2. Match by bundle/localized name; grab its AXUIElement via
+       AXUIElementCreateApplication(pid)
+    3. Fallback: old system-wide AXWindowsAttribute scan.
+    """
+    hint = (hint or "").lower()
+    try:
+        from AppKit import NSWorkspace
+        for app in NSWorkspace.sharedWorkspace().runningApplications():
+            name = app.localizedName() or ""
+            if hint and hint not in name.lower():
+                continue
+            pid = app.processIdentifier()
+            if not pid:
+                continue
+            try:
+                from ApplicationServices import AXUIElementCreateApplication
+                el = AXUIElementCreateApplication(pid)
+                if el is not None:
+                    return el
+            except Exception:
+                continue
+    except Exception:
+        pass
+    # Fallback: system-wide windows scan
     sys_wide = AXUIElementCreateSystemWide()
     apps = _attr(sys_wide, "AXWindowsAttribute") or []
-    # AXWindowsAttribute on system-wide gives all windows; get owning app per window
-    hint = (hint or "").lower()
     best = None
     for w in apps:
         try:
