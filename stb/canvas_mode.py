@@ -34,11 +34,17 @@ from PIL import Image, ImageChops, ImageStat
 
 ADB_SERIAL = os.environ.get("STB_ADB_SERIAL", "localhost:5555")
 GRID_COLS = 8
-GRID_ROWS = 6
-DIFF_THRESHOLD = 400.0   # mean abs pixel difference to count as "screen changed"
-TAP_SETTLE = 1.0         # seconds to wait after a tap before screenshoting
+GRID_ROWS = 10
+DIFF_THRESHOLD = 20.0   # mean abs pixel difference (ImageChops/Stat, 0..255)
+TAP_SETTLE = 2.5         # seconds to wait after a tap before screenshoting
+# GL games (Shattered Pixel Dungeon etc.) render via SurfaceView: most of
+# the frame is dark and changes are localized; a high threshold + fast
+# settle reads every transition as "dead". Slower + sensitive works.
 SWIPE_SETTLE = 1.5       # seconds to wait after a swipe before screenshoting
-MAX_CONSECUTIVE_DEAD = 12  # stop after N taps that change nothing
+MAX_CONSECUTIVE_DEAD = 24  # stop after N taps that change nothing
+# NOTE: grid order is row-major (top rows first). Game title screens put
+# their only button at the BOTTOM — dead-count must survive the whole
+# upper grid before giving up, or the bottom rows are never reached.
 SCREEN_DIR = os.path.join(tempfile.gettempdir(), "stb_canvas_screens")
 
 
@@ -99,8 +105,11 @@ def launch(package):
 
 
 def grid_points(w, h):
+    # bottom-up row order: Android UIs concentrate actionable buttons in
+    # the lower half (title screens, dialogs, bottom nav bars) — reaching
+    # them before exhausting the dead-count on the static top half
     pts = []
-    for gy in range(GRID_ROWS):
+    for gy in range(GRID_ROWS - 1, -1, -1):
         y = int(h * (gy + 0.5) / GRID_ROWS)
         for gx in range(GRID_COLS):
             x = int(w * (gx + 0.5) / GRID_COLS)
