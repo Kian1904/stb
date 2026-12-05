@@ -218,20 +218,36 @@ def _role_of(elem):
 
 
 def _name_of(elem):
-    return _attr(elem, kAXTitleAttribute) or _attr(elem, kAXValueAttribute) or ""
+    n = _attr(elem, kAXTitleAttribute) or _attr(elem, kAXValueAttribute) or ""
+    # AX values may be numbers (slider positions, etc.) — coerce to str.
+    if not isinstance(n, str):
+        try:
+            n = str(n)
+        except Exception:
+            n = ""
+    return n
 
 
 def _pos_size(elem):
+    def _pair(v):
+        # AX position/size arrive as a CFDictionary-ish {kAXAttributeValue...}
+        # or a pyobjc value wrapper with .x/.y, or a 2-sequence.
+        if isinstance(v, (list, tuple)) and len(v) == 2:
+            return int(v[0]), int(v[1])
+        try:
+            return int(v.x), int(v.y)
+        except Exception:
+            pass
+        try:
+            d = dict(v)
+            return int(d.get("x", 0)), int(d.get("y", 0))
+        except Exception:
+            pass
+        return 0, 0
     pos = _attr(elem, kAXPositionAttribute)
     size = _attr(elem, kAXSizeAttribute)
-    if isinstance(pos, (list, tuple)) and len(pos) == 2:
-        x, y = int(pos[0]), int(pos[1])
-    else:
-        x = y = 0
-    if isinstance(size, (list, tuple)) and len(size) == 2:
-        w, h = int(size[0]), int(size[1])
-    else:
-        w = h = 0
+    x, y = _pair(pos)
+    w, h = _pair(size)
     return x, y, w, h
 
 
