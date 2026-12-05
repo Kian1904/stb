@@ -141,34 +141,55 @@ SKIP_ROLES = {"application", "window", "dialog", "filler", "panel",
 
 
 def _ax(value):
-    """Unwrap a CFRef to a Python value (str / int / list / dict)."""
+    """Unwrap a CFRef to a Python value — fully defensive.
+
+    On newer pyobjc, most AX values already arrive as native Python types
+    (pyobjc_unicode, NSArray of AXUIElementRef, etc.), and the CF*
+    helper functions may be missing from the Quartz module on some
+    installs. Never raise: return the value unchanged when unsure.
+    """
+    # Native Python types need no unwrapping.
+    if isinstance(value, (str, int, float, bool, bytes, list, tuple)) \
+            or value is None:
+        return value
+    # NSObject collections (NSArray/NSMutableArray) may already be list-like.
     try:
-        from Quartz import CFStringGetCStringPtr, CFArrayGetCount, \
-            CFArrayGetValueAtIndex, CFDictionaryGetValue, CFGetTypeID, \
-            CFStringGetTypeID, CFArrayGetTypeID, CFDictionaryGetTypeID, \
-            CFNumberGetTypeID, CFNumberGetValue, kCFNumberSInt32Type
+        import CoreFoundation as CF
     except Exception:
+        try:
+            from Quartz import CoreFoundation as CF
+        except Exception:
+            CF = None
+    if CF is None:
+        # Best effort: pyobjc collections support len()/indexing directly.
+        try:
+            n = len(value)
+            if n and hasattr(value, "objectAtIndex"):
+                return [value.objectAtIndex(i) for i in range(n)]
+        except Exception:
+            pass
         return value
     try:
-        tid = CFGetTypeID(value)
+        tid = CF.CFGetTypeID(value)
+        if tid == CF.CFStringGetTypeID():
+            s = CF.CFStringGetCStringPtr(value, CF.kCFStringEncodingUTF8)
+            if s:
+                return s
+            return str(value)
+        if tid == CF.CFArrayGetTypeID():
+            n = CF.CFArrayGetCount(value)
+            return [_ax(CF.CFArrayGetValueAtIndex(value, i)) for i in range(n)]
+        if tid == CF.CFNumberGetTypeID():
+            v = CF.CFNumberGetValue(
+                value, CF.kCFNumberSInt32Type, None)
+            # CFNumberGetValue returns (bool, out) in pyobjc
+            if isinstance(v, tuple):
+                return int(v[1])
+            return int(v)
+        if tid == CF.CFBooleanGetTypeID():
+            return bool(CF.CFBooleanGetValue(value))
     except Exception:
-        return value
-    if tid == CFStringGetTypeID():
-        import ctypes
-        buf = ctypes.create_string_buffer(1024)
-        if CFStringGetCStringPtr(value, buf, 1024, 0):
-            return ctypes.cast(buf, ctypes.c_char_p).value.decode(
-                errors="replace")
-        return str(value)
-    if tid == CFArrayGetTypeID():
-        return [_ax(CFArrayGetValueAtIndex(value, i))
-                for i in range(CFArrayGetCount(value))]
-    if tid == CFDictionaryGetTypeID():
-        return value  # leave as CFRef; callers handle via _ax_dict
-    if tid == CFNumberGetTypeID():
-        v = ctypes.c_long(0)
-        CFNumberGetValue(value, kCFNumberSInt32Type, ctypes.byref(v))
-        return v.value
+        pass
     return value
 
 
