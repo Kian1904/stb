@@ -36,6 +36,45 @@ jobs:
           osascript -e 'tell application "TextEdit" to make new document' || true
           sleep 3
 
+      - name: Probe AX tree (debug)
+        run: |
+          python3 - <<'EOF'
+          from ApplicationServices import (AXUIElementCreateApplication,
+              AXUIElementCopyAttributeValue, kAXWindowsAttribute,
+              kAXTitleAttribute, kAXRoleAttribute, kAXChildrenAttribute)
+          from AppKit import NSWorkspace
+          import CoreFoundation
+
+          def val(elem, attr):
+              rv, v = AXUIElementCopyAttributeValue(elem, attr, None)
+              return v if rv == 0 else None
+
+          app = None
+          for a in NSWorkspace.sharedWorkspace().runningApplications():
+              if (a.localizedName() or "").lower() == "textedit":
+                  app = AXUIElementCreateApplication(a.processIdentifier())
+                  print("found TextEdit pid", a.processIdentifier())
+                  break
+          if app is None:
+              print("TextEdit NOT running")
+              raise SystemExit(0)
+
+          title = val(app, kAXTitleAttribute)
+          print("app title:", title)
+          wins = val(app, kAXWindowsAttribute)
+          print("windows attr:", type(wins), len(wins) if wins else wins)
+          if wins:
+              w = wins[0]
+              print("win role:", val(w, kAXRoleAttribute), "title:", val(w, kAXTitleAttribute))
+              kids = val(w, kAXChildrenAttribute)
+              print("win children:", len(kids) if kids else kids)
+              if kids:
+                  for c in kids[:10]:
+                      print("  child:", val(c, kAXRoleAttribute), repr(val(c, kAXTitleAttribute))[:50])
+          else:
+              print("NO WINDOWS VISIBLE VIA AX — likely TCC permission denial (silent empty)")
+          EOF
+
       - name: Run STB See on macOS (TextEdit)
         run: |
           stb-see-native-mac --app TextEdit --max-actions 25 --out /tmp/mac_textedit_uimap.json --traversal-log /tmp/mac_textedit_traversal.log || true
