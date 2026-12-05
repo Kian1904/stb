@@ -23,114 +23,16 @@ jobs:
           pip install -e .
           pip install pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices
 
-      - name: Reset Accessibility TCC (best effort)
-        run: |
-          tccutil reset All com.apple.Terminal 2>/dev/null || true
-          tccutil reset All org.python.python 2>/dev/null || true
-
       - name: Launch TextEdit
         run: |
           open -a TextEdit || true
           sleep 5
-          # create a window: TextEdit opens a picker first; make a new doc
           osascript -e 'tell application "TextEdit" to make new document' || true
           sleep 3
 
-      - name: Probe AX tree (debug)
+      - name: Run STB See on macOS (TextEdit)
         run: |
-          python3 - <<'EOF'
-          from ApplicationServices import (AXUIElementCreateApplication,
-              AXUIElementCopyAttributeValue, kAXWindowsAttribute,
-              kAXTitleAttribute, kAXRoleAttribute, kAXChildrenAttribute)
-          from AppKit import NSWorkspace
-          import CoreFoundation
-
-          def val(elem, attr):
-              rv, v = AXUIElementCopyAttributeValue(elem, attr, None)
-              return v if rv == 0 else None
-
-          app = None
-          for a in NSWorkspace.sharedWorkspace().runningApplications():
-              if (a.localizedName() or "").lower() == "textedit":
-                  app = AXUIElementCreateApplication(a.processIdentifier())
-                  print("found TextEdit pid", a.processIdentifier())
-                  break
-          if app is None:
-              print("TextEdit NOT running")
-              raise SystemExit(0)
-
-          title = val(app, kAXTitleAttribute)
-          print("app title:", title)
-          wins = val(app, kAXWindowsAttribute)
-          print("windows attr:", type(wins), len(wins) if wins else wins)
-          if wins:
-              w = wins[0]
-              print("win role:", val(w, kAXRoleAttribute), "title:", val(w, kAXTitleAttribute))
-              kids = val(w, kAXChildrenAttribute)
-              print("win children:", len(kids) if kids else kids)
-              if kids:
-                  for c in kids[:10]:
-                      print("  child:", val(c, kAXRoleAttribute), repr(val(c, kAXTitleAttribute))[:50])
-          else:
-              print("NO WINDOWS VISIBLE VIA AX — likely TCC permission denial (silent empty)")
-          EOF
-
-      - name: Run STB See + same-process probe
-        run: |
-          python3 - <<'EOF'
-          # Run in ONE process: probe the tree, then call see_native_mac's own
-          # helpers on the SAME element to expose exactly where they diverge.
-          import os, sys
-          sys.path.insert(0, os.getcwd())
-          os.environ["STB_MAC_DEBUG"] = "1"
-
-          from ApplicationServices import (AXUIElementCreateApplication,
-              AXUIElementCopyAttributeValue, kAXWindowsAttribute,
-              kAXTitleAttribute, kAXRoleAttribute, kAXChildrenAttribute)
-          from AppKit import NSWorkspace
-
-          def val(elem, attr):
-              rv, v = AXUIElementCopyAttributeValue(elem, attr, None)
-              print(f"  probe {attr}: rv={rv} type={type(v).__name__}")
-              return v if rv == 0 else None
-
-          app_el = None
-          for a in NSWorkspace.sharedWorkspace().runningApplications():
-              if (a.localizedName() or "").lower() == "textedit":
-                  app_el = AXUIElementCreateApplication(a.processIdentifier())
-                  break
-          if app_el is None:
-              print("TextEdit NOT running"); raise SystemExit(0)
-
-          print("== probe (direct ApplicationServices) ==")
-          print("app title:", val(app_el, kAXTitleAttribute))
-          wins = val(app_el, kAXWindowsAttribute)
-          print("wins:", len(wins) if wins else wins)
-
-          print("== see_native_mac helpers on SAME element ==")
-          import stb.see_native_mac as mac
-          print("_PYOBJC_OK:", mac._PYOBJC_OK)
-          print("_IMPORT_ERROR:", mac._IMPORT_ERROR)
-          print("script _attr(title):", repr(mac._attr(app_el, mac.kAXTitleAttribute)))
-          print("script _attr(windows):", repr(type(mac._attr(app_el, mac.kAXWindowsAttribute))))
-          w = mac._attr(app_el, mac.kAXWindowsAttribute)
-          if w:
-              w0 = w[0]
-              print("w0 title:", repr(mac._attr(w0, mac.kAXTitleAttribute)))
-              print("w0 role:", repr(mac._attr(w0, mac.kAXRoleAttribute)))
-              kids = mac._children(w0)
-              print("w0 _children:", len(kids))
-              sig, title, els, shot = mac.capture_screen(app_el, no_shot=True)
-              print("capture_screen:", repr(title), len(els), "elements")
-          else:
-              print("script _attr(windows) EMPTY — _attr diverges from probe")
-
-          print("== now run the real CLI ==")
-          r = mac.main(["--app", "TextEdit", "--max-actions", "25",
-                        "--out", "/tmp/mac_textedit_uimap.json",
-                        "--traversal-log", "/tmp/mac_textedit_traversal.log"])
-          print("cli rc:", r)
-          EOF
+          stb-see-native-mac --app TextEdit --max-actions 25 --out /tmp/mac_textedit_uimap.json --traversal-log /tmp/mac_textedit_traversal.log || true
 
       - name: Show uimap summary
         run: python3 scripts/mac_see_summary.py || true
