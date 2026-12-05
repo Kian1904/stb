@@ -204,6 +204,8 @@ def screen_page_ui(s, panel_prefix):
                 f'<signal name="{sig}" handler="{handler}" '
                 f'object="{wid}"/></object></child>')
         elif cls == "GtkEntry":
+            # GtkBuilder rejects accessible-name; the C runtime sets it from
+            # the placeholder after build (see on_activate in main.c).
             lines.append(
                 f'        <child><object class="GtkEntry" id="{wid}">'
                 f'<property name="visible">True</property>'
@@ -423,6 +425,7 @@ MAIN_C = r'''/* STB clone — parts 1-5 implemented handlers.
  * Acceptance per part: PARTS.md (stb/clone.py); scored by stb/verify.py.
  */
 #include <gtk/gtk.h>
+#include <atk/atk.h>
 #ifdef HAVE_GTKSOURCEVIEW
 #include <gtksourceview/gtksource.h>
 #endif
@@ -903,6 +906,26 @@ on_activate (GtkApplication *application, gpointer data)
       return;
     }
   gtk_builder_connect_signals (b, NULL);
+  /* GtkBuilder rejects "accessible-name" in UI files, and GtkEntry does
+   * not expose its placeholder as the AT-SPI name until typed into — set
+   * the accessible name at runtime from each entry's placeholder so
+   * verify can match the original label. */
+  {
+    GList *objs = gtk_builder_get_objects (b);
+    GList *l;
+    for (l = objs; l != NULL; l = l->next)
+      {
+        if (GTK_IS_ENTRY (l->data))
+          {
+            const gchar *ph = gtk_entry_get_placeholder_text (
+              GTK_ENTRY (l->data));
+            if (ph && *ph)
+              atk_object_set_name (gtk_widget_get_accessible (
+                GTK_WIDGET (l->data)), ph);
+          }
+      }
+    g_list_free (objs);
+  }
   status = GTK_STATUSBAR (gtk_builder_get_object (b, "statusbar"));
   notebook = GTK_NOTEBOOK (gtk_builder_get_object (b, "notebook"));
   /* Ensure every appmap page has a visible, a11y-readable tab label.
