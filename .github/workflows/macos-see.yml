@@ -28,6 +28,14 @@ jobs:
           tccutil reset All com.apple.Terminal 2>/dev/null || true
           tccutil reset All org.python.python 2>/dev/null || true
 
+      - name: Launch TextEdit
+        run: |
+          open -a TextEdit || true
+          sleep 5
+          # create a window: TextEdit opens a picker first; make a new doc
+          osascript -e 'tell application "TextEdit" to make new document' || true
+          sleep 3
+
       - name: Run STB See on macOS (TextEdit)
         run: |
           stb-see-native-mac --app TextEdit --max-actions 25 --out /tmp/mac_textedit_uimap.json --traversal-log /tmp/mac_textedit_traversal.log || true
