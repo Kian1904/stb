@@ -218,26 +218,35 @@ def sig_of(title, elements):
     return hashlib.sha1((title + "|" + blob).encode()).hexdigest()[:12]
 
 
-def walk_children(elem, depth=0, max_depth=6):
-    """Yield (elem, depth) for visible/enabled actionable children."""
+def walk_children(elem, depth=0, max_depth=8):
+    """Yield (elem, depth) for all descendants, DFS, skipping none.
+
+    Filtering by actionability happens in capture_screen; here we only
+    bound the depth so container roles (AXGroup/AXScrollArea/etc.) are
+    always descended into.
+    """
     if depth > max_depth:
         return
     for c in _children(elem):
-        role = _role_of(c)
-        if role in SKIP_ROLES:
-            yield from walk_children(c, depth + 1, max_depth)
-            continue
         yield c, depth
-        if role in ("AXApplication", "AXWindow", "AXGroup", "AXMenu",
-                    "AXPopUpButton", "AXTabGroup", "AXGroup"):
-            yield from walk_children(c, depth + 1, max_depth)
+        yield from walk_children(c, depth + 1, max_depth)
 
 
 def capture_screen(app_elem, no_shot=False):
-    """Return (sig, title, elements) for the focused window of app_elem."""
+    """Return (sig, title, elements, shot) for the main window of app_elem."""
     title = _attr(app_elem, kAXTitleAttribute) or ""
-    focused = _attr(app_elem, kAXFocusedWindowAttribute)
-    win = focused if focused is not None else app_elem
+    # Prefer explicit windows list; fall back to focused window.
+    win = None
+    wins = _attr(app_elem, "AXWindowsAttribute") or _attr(
+        app_elem, kAXChildrenAttribute) or []
+    if wins:
+        win = wins[0]
+        wtitle = _attr(win, kAXTitleAttribute)
+        if wtitle:
+            title = wtitle
+    else:
+        focused = _attr(app_elem, kAXFocusedWindowAttribute)
+        win = focused if focused is not None else app_elem
     elements = []
     seen_keys = set()
     for c, _d in walk_children(win):
