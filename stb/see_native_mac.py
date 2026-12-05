@@ -62,7 +62,24 @@ try:
             AXUIElementCopyAttributeValue = getattr(mod, "AXUIElementCopyAttributeValue")
             AXUIElementCopyActionNames = getattr(mod, "AXUIElementCopyActionNames")
             AXUIElementPerformAction = getattr(mod, "AXUIElementPerformAction")
-            AXUIElementCopyElementChildren = getattr(mod, "AXUIElementCopyElementChildren")
+            # AXUIElementCopyElementChildren is NOT public API — synthesize from
+            # kAXChildrenAttribute copy (works on every pyobjc version).
+            try:
+                AXUIElementCopyElementChildren = getattr(
+                    mod, "AXUIElementCopyElementChildren")
+
+                def _copy_children(elem, _f=AXUIElementCopyElementChildren):
+                    rv, v = _f(elem, None)
+                    return (rv, v) if rv == 0 else (1, None)
+            except AttributeError:
+                kAXChildrenAttr = getattr(mod, "kAXChildrenAttribute")
+
+                def _copy_children(elem, _c=AXUIElementCopyAttributeValue,
+                                   _k=kAXChildrenAttr):
+                    rv, v = _c(elem, _k, None)
+                    return (rv, v) if rv == 0 else (1, None)
+
+            AXUIElementCopyElementChildren = _copy_children
             kAXFocusedWindowAttribute = getattr(mod, "kAXFocusedWindowAttribute")
             kAXTitleAttribute = getattr(mod, "kAXTitleAttribute")
             kAXRoleAttribute = getattr(mod, "kAXRoleAttribute")
@@ -165,7 +182,7 @@ def _attr(elem, attr):
 
 def _children(elem):
     try:
-        rv, v = AXUIElementCopyElementChildren(elem, None)
+        rv, v = AXUIElementCopyElementChildren(elem)
         if rv == 0:
             return _ax(v) or []
     except Exception:
