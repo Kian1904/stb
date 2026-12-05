@@ -89,6 +89,8 @@ try:
             kAXChildrenAttribute = getattr(mod, "kAXChildrenAttribute")
             kAXPressAction = getattr(mod, "kAXPressAction")
             kAXRaiseAction = getattr(mod, "kAXRaiseAction")
+            kAXWindowsAttribute = getattr(mod, "kAXWindowsAttribute")
+            kAXFocusedWindowAttribute_GLOBAL = None
             _PYOBJC_OK = True
             print(f"[see-mac] pyobjc import OK via {mod_path}")
             break
@@ -237,8 +239,7 @@ def capture_screen(app_elem, no_shot=False):
     title = _attr(app_elem, kAXTitleAttribute) or ""
     # Prefer explicit windows list; fall back to focused window.
     win = None
-    wins = _attr(app_elem, "AXWindowsAttribute") or _attr(
-        app_elem, kAXChildrenAttribute) or []
+    wins = _attr(app_elem, kAXWindowsAttribute) or []
     if wins:
         win = wins[0]
         wtitle = _attr(win, kAXTitleAttribute)
