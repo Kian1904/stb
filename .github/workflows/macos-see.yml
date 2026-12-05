@@ -21,7 +21,7 @@ jobs:
       - name: Install STB + pyobjc
         run: |
           pip install -e .
-          pip install pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz
+          pip install pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz pyobjc-framework-ApplicationServices
 
       - name: Reset Accessibility TCC (best effort)
         run: |

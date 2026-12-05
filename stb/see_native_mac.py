@@ -46,6 +46,8 @@ try:
                      if n.startswith(("AX", "kAX")) or "ccessib" in n.lower()]
 
     candidates = [
+        ("ApplicationServices", None),
+        ("HIServices", None),
         ("Quartz", Quartz),
         ("Accessibility", None),
         ("Quartz.Accessibility", None),
