@@ -396,15 +396,30 @@ def jadx_tail(line):
 
 
 @mcp.tool(description="Validate a UI map against real app source (ground truth). "
-                          "Args: uimap (partial filename ok), source_dir (cloned app repo "
-                          "containing AndroidManifest.xml).")
-def stb_validate(uimap: str, source_dir: str) -> str:
+                          "Args: uimap (path or partial filename ok), source_dir (cloned app repo "
+                          "containing AndroidManifest.xml; ignored for native uimaps).")
+def stb_validate(uimap: str, source_dir: str = "") -> str:
     script = os.path.join(STB_DIR, "stb_validate.py")
-    src = _path_in_stb(source_dir)
-    if not os.path.isdir(src):
-        return f"ERROR: source dir not found: {src}"
-    # validator is hardcoded to the NewPipe uimap; run it as-is for now
-    rc, out, err = _run(["python3", script], timeout=120)
+    # resolve uimap: absolute path, STB_DIR-relative, or scratch-dir partial name
+    cand = uimap if os.path.isabs(uimap) else os.path.join(STB_DIR, uimap)
+    if not os.path.exists(cand):
+        scratch = os.path.expanduser("~/.hermes/cache/scratch/stb_run")
+        partial = uimap if uimap.startswith("uimap_") else f"uimap_{uimap}"
+        for c in (os.path.join(scratch, uimap),
+                  os.path.join(scratch, partial),
+                  os.path.join(scratch, partial + ".json")):
+            if os.path.exists(c):
+                cand = c
+                break
+    if not os.path.exists(cand):
+        return f"ERROR: uimap not found: {uimap}"
+    cmd = ["python3", script, cand]
+    if source_dir:
+        src = _path_in_stb(source_dir)
+        if not os.path.isdir(src):
+            return f"ERROR: source dir not found: {src}"
+        cmd.append(src)
+    rc, out, err = _run(cmd, timeout=120)
     return out or err
 
 
