@@ -148,6 +148,29 @@ Test subjects: NewPipe 0.29.3, Aegis (open-source, F-Droid).
 - `FLAG_SECURE` apps (Aegis) block screenshots but **not** accessibility dumps —
   STB detects and reports this as a security signal
 
+## Game dissection (v0.5.1)
+
+STB handles **real games** — GL, Unity, and native ARM32 — on headless
+redroid. Captures below are taken **during the dissection**, one per scene
+the traversal visited (evidence pack: `docs/screenshots/subway/`).
+
+**Subway Surfers v1.118** (Unity IL2CPP, armeabi-v7a) — age gate → menu →
+active gameplay, rendered on software GL via libndk translation:
+
+| Scene | Capture during traversal |
+|---|---|
+| Age gate | ![age gate](docs/screenshots/subway/dissect_screen2_agegate.png) |
+| Main menu | ![main menu](docs/screenshots/subway/03_main_menu.png) |
+| Gameplay | ![gameplay](docs/screenshots/subway/05_gameplay_run.png) |
+
+**Anarch RE** (SDL3, forced armeabi-v7a) — menu → active gameplay:
+
+![anarch gameplay](docs/screenshots/anarch_dissect_gameplay.png)
+
+**Shattered Pixel Dungeon** (GL/Java) — title → hero select:
+
+![hero select](docs/screenshots/shattered_dissect_hero.png)
+
 ## Known limitations
 
 - Traversal is DFS with a tap budget — deep screens (Settings, About, Player)
