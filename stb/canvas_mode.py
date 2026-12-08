@@ -123,10 +123,32 @@ def sig_of(elements):
     return hashlib.sha1(blob.encode()).hexdigest()[:12]
 
 
+def wait_render_stable(max_wait=60.0, settle=3.0):
+    """Software-GL games need long cold starts (Mindustry ~25s). The boot
+    splash is STATIC — two identical captures too early would mistake it
+    for a settled UI. So: wait for stability, then keep waiting while the
+    screen keeps CHANGING again (splash -> menu transition), and only
+    settle when a stable state persists through a re-check."""
+    deadline = time.time() + max_wait
+    prev = screenshot_png()
+    stable = 0
+    while time.time() < deadline:
+        time.sleep(settle)
+        cur = screenshot_png()
+        if diff_score(prev, cur) < DIFF_THRESHOLD:
+            stable += 1
+            if stable >= 2:
+                return cur
+        else:
+            stable = 0
+        prev = cur
+    return prev
+
+
 def canvas_traverse(package, max_taps):
     """Traverse an Android canvas app via screenshot-diff. Returns uimap dict."""
     launch(package)
-    before = screenshot_png()
+    before = wait_render_stable()
     w, h = before.size
     pts = grid_points(w, h)
 
