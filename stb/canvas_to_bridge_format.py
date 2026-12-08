@@ -33,6 +33,7 @@ def adapt(uimap):
             "sig": s.get("sig", f"canvas-{i}"),
             "focus": f"Window{{{pkg}/u0 {pkg}/{pkg.split('.')[-1].capitalize()}}}",
             "elements": elems,
+            "ocr_labels": s.get("ocr_labels", []),
         })
     return {
         "package": pkg,

@@ -225,6 +225,7 @@ def build_appmap(uimap, bridge, traversal_log=None):
             "screenshot": os.path.basename(s["screenshot"])
                           if s.get("screenshot") else None,
             "elements": els,
+            "ocr_labels": [lb["label"] for lb in s.get("ocr_labels", [])],
         })
 
     # flows

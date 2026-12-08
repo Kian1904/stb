@@ -1030,6 +1030,7 @@ public class {cls}Activity extends Activity {{
     @Override
     protected void onCreate(Bundle state) {{
         super.onCreate(state);
+        setTitle("{title}");
         setContentView(R.layout.{layout});
 {wiring}    }}
 
@@ -1039,6 +1040,17 @@ public class {cls}Activity extends Activity {{
     }}
 }}
 """
+
+def android_screen_title(screen, idx):
+    """Human-meaningful title: first OCR label that looks like a heading,
+    else the raw title."""
+    for lab in screen.get("ocr_labels") or []:
+        clean = lab.strip().strip('<>|!')
+        if len(clean) >= 4 and not clean.lower().startswith(
+                ("fdroid", "build", "game", "campaig", "custo")):
+            return f"{clean} (clone)"
+    return (screen.get("name") or {}).get("title") or f"Screen {idx}"
+
 
 def java_bindings_and_wiring(screen, idx, screens, flows, pkg):
     """Per-screen button bindings. Buttons matching a flow trigger label
@@ -1258,7 +1270,7 @@ def scaffold_android(appmap, plan, out_dir, max_screens, app_id, title):
         bindings, wiring = java_bindings_and_wiring(s, i, screens, flows, pkg)
         with open(os.path.join(jdir, cls + "Activity.java"), "w") as f:
             f.write(JAVA_ACTIVITY.format(pkg=pkg, part=1, cls=cls,
-                                         title=esc(s["name"]["title"], 40),
+                                         title=esc(android_screen_title(s, i), 40),
                                          count=len(s["elements"]),
                                          layout=layout,
                                          bindings=bindings,
@@ -1273,7 +1285,7 @@ def scaffold_android(appmap, plan, out_dir, max_screens, app_id, title):
                         if screens else ("", ""))
     with open(os.path.join(jdir, "MainActivity.java"), "w") as f:
         f.write(JAVA_ACTIVITY.format(pkg=pkg, part=1, cls="Main",
-                                     title=esc(screens[0]["name"]["title"],
+                                     title=esc(android_screen_title(screens[0], 0),
                                                40) if screens else "",
                                      count=len(screens[0]["elements"])
                                      if screens else 0,
