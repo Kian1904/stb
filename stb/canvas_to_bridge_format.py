@@ -30,6 +30,7 @@ def adapt(uimap):
             })
         screens.append({
             "id": s.get("sig", f"canvas-{i}"),
+            "sig": s.get("sig", f"canvas-{i}"),
             "focus": f"Window{{{pkg}/u0 {pkg}/{pkg.split('.')[-1].capitalize()}}}",
             "elements": elems,
         })

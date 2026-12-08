@@ -1050,10 +1050,33 @@ def java_bindings_and_wiring(screen, idx, screens, flows, pkg):
         lab = (t.get("label") or "").strip()
         if lab:
             trig_to.setdefault(lab.casefold(), f.get("to"))
+    # flow targets may be screen ids (ints) or sigs (strings, canvas maps);
+    # normalize to screen index
+    id_to_idx = {}
+    for i, s in enumerate(screens):
+        id_to_idx[s.get("id")] = i
+        id_to_idx[s.get("sig")] = i
+    norm_to = {}
+    for lab, tgt in trig_to.items():
+        if isinstance(tgt, str):
+            tgt = id_to_idx.get(tgt)
+        norm_to[lab] = tgt
+    trig_to = norm_to
     lines = []
     wiring = []
     seen = set()
-    for j, el in enumerate(screen.get("elements", [])):
+    els = list(screen.get("elements", []))
+    # Canvas-map flows reference tap coordinates that may not exist as
+    # elements on the SOURCE screen (canvas mode records them on the
+    # TARGET screen). Synthesize a button so the navigation is wired.
+    have = {(e.get("label") or e.get("name") or "").strip() for e in els}
+    for f in flows:
+        if f.get("from") in (screen.get("id"), screen.get("sig"),
+                             screen.get("signature")):
+            lab = ((f.get("trigger") or {}).get("label") or "").strip()
+            if lab and lab not in have:
+                els.append({"role": "button", "label": lab, "synthetic": True})
+    for j, el in enumerate(els):
         role = (el.get("role") or "").lower()
         label = (el.get("label") or "").strip()
         is_btn = "button" in role or "floating" in role or any(
@@ -1196,7 +1219,17 @@ def scaffold_android(appmap, plan, out_dir, max_screens, app_id, title):
         kids = []
         fabs = []
         seen = set()
-        for el in s["elements"]:
+        # same synthetic flow buttons as java_bindings_and_wiring: canvas
+        # flows may reference taps that were recorded on the target screen
+        els = list(s["elements"])
+        have = {(e.get("label") or e.get("name") or "").strip() for e in els}
+        for f in flows:
+            if f.get("from") in (s.get("id"), s.get("sig"),
+                                 s.get("signature")):
+                lab = ((f.get("trigger") or {}).get("label") or "").strip()
+                if lab and lab not in have:
+                    els.append({"role": "button", "label": lab})
+        for el in els:
             label = (el.get("label") or el.get("name") or "").strip()
             role = (el.get("role") or "").lower()
             if not label or (label, role) in seen:

@@ -181,7 +181,7 @@ def canvas_traverse(package, max_taps):
         return sig, img
 
     cur_sig, cur_img = capture_and_register(f"{package} screen 0")
-
+    log_lines = [f"[screen 0] {cur_sig} ('{package} screen 0')"]
     i = 0
     dead = 0
     while taps < max_taps and i < len(pts) and dead < MAX_CONSECUTIVE_DEAD:
@@ -193,6 +193,8 @@ def canvas_traverse(package, max_taps):
         tried.add(key)
         tap(x, y)
         taps += 1
+        log_lines.append(f"[tap {taps}/{max_taps}] canvas_tap 'canvas@{x},{y}' "
+                         f"@ ({x}, {y})")
         time.sleep(TAP_SETTLE)
         after = screenshot_png()
         score = diff_score(cur_img, after)
@@ -200,6 +202,8 @@ def canvas_traverse(package, max_taps):
             # new screen
             new_sig, cur_img = capture_and_register(
                 f"{package} screen {len(screens)}", tap_xy=(x, y))
+            log_lines.append(f"  -> new screen {new_sig} "
+                             f"('{package} screen {len(screens) - 1}')")
             els = [{"role": "canvas_tap", "name": f"canvas@{x},{y}",
                     "pos": [x, y]}]
             # mark this tap as interactive on the NEW screen
@@ -232,6 +236,7 @@ def canvas_traverse(package, max_taps):
         "screen_count": len(screens),
         "taps_performed": taps,
         "screens": screens,
+        "log_lines": log_lines,
         "generated": datetime.now(timezone.utc).isoformat() + "Z",
     }
 
@@ -306,6 +311,11 @@ def main(argv=None):
 
     with open(args.out, "w") as f:
         json.dump(result, f, indent=2)
+    if not args.app and "log_lines" in result:
+        log_path = args.out.rsplit(".json", 1)[0] + "_traversal.log"
+        with open(log_path, "w") as f:
+            f.write("\n".join(result["log_lines"]) + "\n")
+        print(f"traversal log: {log_path}")
     print(f"canvas mode done: {result['screen_count']} screens, "
           f"{result['taps_performed']} taps -> {args.out}")
     return 0

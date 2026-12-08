@@ -109,8 +109,9 @@ def parse_traversal_log(path):
         m = TAP_RE.search(line)
         if m:
             seq += 1
+            src = last_to if last_to is not None else cur_sig
             edges.append({"seq": seq, "kind": m.group(2), "label": m.group(3),
-                    "from_sig": last_to, "to_sig": None, "to_title": None})
+                    "from_sig": src, "to_sig": None, "to_title": None})
             continue
         m = NEW_RE.search(line)
         if m and edges:
