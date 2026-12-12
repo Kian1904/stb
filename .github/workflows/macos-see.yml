@@ -3,12 +3,21 @@ name: macOS See
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 2 * * *'  # daily 02:00 UTC
+    - cron: '0 2 * * *'    # daily 02:00 UTC (primary run)
+    - cron: '0 14 * * *'   # second attempt 14:00 UTC — capacity-retry for
+                           # the 02:00 run when macOS arm64 runners were
+                           # exhausted (see run 48834801480, 2026-12-11)
 
 jobs:
   macos-see:
     runs-on: macos-latest
     timeout-minutes: 30
+    # NOTE: macOS arm64 hosted runners hit capacity limits — a job can be
+    # marked failed with "not acquired by Runner" WITHOUT ever running
+    # (2026-12-11 run 48834801480). The correct countermeasure is a
+    # schedule-level retry: a second workflow_dispatch trigger later the
+    # same day, or re-run manually. GitHub has no native runner-acquisition
+    # retry; the job-level `strategy` only retries steps, not queueing.
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
