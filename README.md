@@ -106,6 +106,27 @@ a full cross-platform round-trip.
 
 ## Setup (VM, no KVM needed)
 
+### Docker (recommended — one command, zero host deps)
+
+```bash
+# kernel modules for redroid (Ubuntu):
+sudo apt install linux-modules-extra-$(uname -r)
+sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+
+docker compose up -d          # redroid Android 11 + STB toolbox
+docker compose exec stb bash  # toolbox shell: all stb-* CLIs inside
+
+# inside the toolbox — full walkthrough with copy-paste commands:
+cat /opt/stb/docker/FIRST_RUN.md
+```
+
+Everything (adb, tesseract, JDK 17, Android SDK 34, gradle 8.7, GTK/AT-SPI)
+is baked into the toolbox image; uimaps/clones live in the `stb-work`
+volume. Verified: canvas-see → appmap → scaffold → gradle APK, all inside
+the container.
+
+### Manual (VM, no KVM needed)
+
 ```bash
 # Android 11 in Docker via redroid (binder on host kernel)
 sudo modprobe binder_linux
