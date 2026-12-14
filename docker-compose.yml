@@ -1,0 +1,69 @@
+# STB. See, Think, Build — one-command stack
+#
+# Brings up: redroid Android 11 (adb :5555) + STB toolbox (all CLI tools,
+# jadx, tesseract, OpenJDK + Android SDK for APK clone builds).
+#
+# Requirements (Linux host):
+#   - docker
+#   - kernel modules: binder_linux (devices binder,hwbinder,vndbinder)
+#     and ashmem_linux — on Ubuntu:
+#       sudo apt install linux-modules-extra-$(uname -r)
+#       sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+#       sudo modprobe ashmem_linux
+#
+# Quick start:
+#   docker compose up -d redroid      # Android emulator (cold boot ~1 min)
+#   docker compose up -d stb          # toolbox shell
+#   docker compose exec stb bash      # go inside
+#
+# First dissect:
+#   adb connect redroid:5555
+#   adb shell pm list packages                  # pick a target
+#   stb-canvas <package> --max-taps 40 --out /work/uimap.json
+#   stb-appmap /work/uimap.json /work/bridge.json --traversal-log \
+#       /work/uimap_traversal.log --out /work/appmap.json
+#   stb-scaffold /work/appmap.json --target android \
+#       --app-id org.example.clone --out-dir /work/clone
+#   cd /work/clone && gradle assembleDebug --no-daemon -q
+#   adb install app/build/outputs/apk/debug/app-debug.apk
+#
+# /work is a named volume — your uimaps, appmaps and clones survive
+# container restarts. Mount anything else under /work/host.
+
+services:
+  redroid:
+    image: redroid/redroid:11.0.0-latest
+    container_name: stb-android
+    privileged: true
+    ports:
+      - "5555:5555"
+    volumes:
+      - redroid-data:/data
+    restart: unless-stopped
+    # GPU acceleration off by default (software rendering — fine for UI
+    # traversal). If your host has a usable GPU + proper drivers, add:
+    #   line: androidboot.redroid_width=720 androidboot.redroid_height=1280
+    command:
+      - androidboot.redroid_width=720
+      - androidboot.redroid_height=1280
+
+  stb:
+    build: ./docker/stb-toolbox
+    image: stb-toolbox:latest
+    container_name: stb-toolbox
+    depends_on:
+      - redroid
+    environment:
+      - ANDROID_HOME=/opt/android-sdk
+      - ADB_HOST=redroid:5555
+    volumes:
+      - stb-work:/work
+      # decompiled sources & APKs from the host:
+      # - ./apks:/work/host/apks:ro
+    # keep the container alive as a long-lived toolbox; exec into it
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+
+volumes:
+  redroid-data:
+  stb-work:

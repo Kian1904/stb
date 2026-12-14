@@ -186,7 +186,12 @@ def build_appmap(uimap, bridge, traversal_log=None):
 
     screens = []
     sig_to_id = {}
-    for s in uimap.get("screens", []):
+    for i, s in enumerate(uimap.get("screens", [])):
+        # raw canvas uimaps have no id — derive one from the sig so the
+        # rest of the pipeline (and flows) can reference the screen
+        if "id" not in s:
+            s = dict(s)
+            s["id"] = s.get("sig") or s.get("signature") or f"canvas-{i}"
         b = bmap.get(s["id"], {})
         sig = s.get("sig") or s.get("signature") or ""
         if sig:
