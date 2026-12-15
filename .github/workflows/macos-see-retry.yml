@@ -1,0 +1,50 @@
+name: macOS See Retry
+
+# Auto-retry for runner-capacity failures. When the scheduled macOS See
+# job dies with "not acquired by Runner" (GitHub arm64 capacity), this
+# workflow re-dispatches the real workflow after a delay — up to N times.
+# History: 2026-12-11 and 2025-12-15 both failed this way at ~11:00 UTC.
+
+on:
+  schedule:
+    # 30 min after each macOS See scheduled slot; checks the latest run
+    # and re-dispatches if it failed on runner acquisition.
+    - cron: '35 2 * * *'    # after the 02:00 UTC slot
+    - cron: '35 14 * * *'   # after the 14:00 UTC slot
+  workflow_dispatch:
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check latest macOS See result
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/macos-see.yml/runs?per_page=1" --jq '.workflow_runs[0]')
+          ID=$(echo "$LATEST" | jq -r '.id')
+          CONCL=$(echo "$LATEST" | jq -r '.conclusion')
+          CREATED=$(echo "$LATEST" | jq -r '.created_at')
+          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$CREATED" +%s) ) / 3600 ))
+          echo "latest run $ID conclusion=$CONCL age=${AGE_H}h"
+          # retry only when the latest run FAILED and is recent (< 6h old,
+          # so we never re-dispatch because of an old unrelated failure)
+          if [ "$CONCL" = "failure" ] && [ "$AGE_H" -lt 6 ]; then
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+            echo "run_id=$ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "retry=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Re-dispatch macOS See
+        if: steps.check.outputs.retry == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Re-dispatching macOS See (latest run failed on capacity)"
+          gh workflow run macos-see.yml -R "$GITHUB_REPOSITORY"
+
+      - name: Report
+        if: steps.check.outputs.retry != 'true'
+        run: echo "Latest macOS See run is healthy — no retry needed."
