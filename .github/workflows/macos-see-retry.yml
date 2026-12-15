@@ -16,6 +16,8 @@ on:
 jobs:
   retry:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write   # needed to re-dispatch macos-see.yml
     steps:
       - name: Check latest macOS See result
         id: check
